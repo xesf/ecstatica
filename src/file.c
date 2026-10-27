@@ -1780,6 +1780,9 @@ typedef struct {
     char names[2][24];
 } sub_entry_t;
 
+/* The captions' language, a Text/ folder name, or "" to follow the voice. */
+char subtitle_language[48] = "";
+
 static struct {
     int loaded;
     sub_entry_t *entries;
@@ -2045,8 +2048,9 @@ int file_find_subtitles(const char *name, const file_subtitle_t **lines) {
     if (!sub_db.loaded) {
         sub_db.loaded = 1;
         const char *lang = remaster_language_dir();
+        const char *text_lang = subtitle_language[0] ? subtitle_language : lang;
         char path[256];
-        snprintf(path, sizeof(path), "Text/%s/Subtitles/%s.json", lang, lang);
+        snprintf(path, sizeof(path), "Text/%s/Subtitles/%s.json", text_lang, lang);
         if (!load_subtitle_file(path) && strcmp(lang, "English") != 0) {
             snprintf(path, sizeof(path), "Text/English/Subtitles/English.json");
             load_subtitle_file(path);
@@ -2063,7 +2067,60 @@ int file_find_subtitles(const char *name, const file_subtitle_t **lines) {
     return 0;
 }
 
-/* Forget the loaded file; the voice language changed. */
+/* UTF-8 text into the font's encoding, for names the menus show. */
+void file_font_text(const char *utf8, char *out, size_t outsz) {
+    size_t n = 0;
+    char buf[8];
+    while (*utf8 && n + 4 < outsz) {
+        uint32_t c = (unsigned char)*utf8++;
+        if (c >= 0xC0) {
+            int extra = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1;
+            c &= 0x3F >> extra;
+            for (int i = 0; i < extra && *utf8; i++) c = c << 6 | ((unsigned char)*utf8++ & 0x3F);
+        }
+        size_t k = put_code_point(buf, 0, c);
+        memcpy(out + n, buf, k);
+        n += k;
+    }
+    out[n] = '\0';
+}
+
+/* Text folders that have captions for the current voice, in a script the font
+ * can draw (not Cyrillic, Japanese or Chinese yet). */
+typedef struct { char (*names)[48]; int n, max; } sub_lang_list_t;
+
+static void collect_sub_language(void *ctx, const char *name) {
+    sub_lang_list_t *l = (sub_lang_list_t *)ctx;
+    static const char *const no_glyphs[] = {
+        "\xD0\xA0\xD1\x83\xD1\x81\xD1\x81\xD0\xBA\xD0\xB8\xD0\xB9",                 /* Русский */
+        "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E",                                       /* 日本語 */
+        "\xE7\xAE\x80\xE4\xBD\x93\xE4\xB8\xAD\xE6\x96\x87",                         /* 简体中文 */
+    };
+    if (l->n >= l->max || strlen(name) >= 48) return;
+    for (size_t i = 0; i < sizeof(no_glyphs) / sizeof(no_glyphs[0]); i++)
+        if (!strcmp(name, no_glyphs[i])) return;
+    char path[256];
+    snprintf(path, sizeof(path), "Text/%s/Subtitles/%s.json", name, remaster_language_dir());
+    FILE *f = fopen_ci(path, "rb");
+    if (!f) return;
+    fclose(f);
+    snprintf(l->names[l->n++], 48, "%s", name);
+}
+
+static int compare_names(const void *a, const void *b) {
+    return strcmp((const char *)a, (const char *)b);
+}
+
+int file_subtitle_languages(char names[][48], int max) {
+    if (!remaster_layout) return 0;
+    char path[512];
+    sub_lang_list_t list = { names, 0, max };
+    file_list_dir("", "Text", path, sizeof(path), collect_sub_language, &list);
+    qsort(names, (size_t)list.n, 48, compare_names);
+    return list.n;
+}
+
+/* Forget the loaded file; the voice or caption language changed. */
 void file_reset_subtitles(void) {
     for (int i = 0; i < sub_db.num_lines; i++) free(sub_db.lines[i].text);
     free(sub_db.lines);
@@ -2281,6 +2338,7 @@ void load_port_settings(void) {
             if (value < SCALE_PILLARBOX) value = SCALE_PILLARBOX;
             if (value > SCALE_STRETCH) value = SCALE_STRETCH;
             display_scale_mode = (int16_t)value;
+        } else if (sscanf(line, "subtitle_language = %47[^\r\n]", subtitle_language) == 1) {
         } else if (sscanf(line, "aspect_ratio = %15s", name) == 1) {
             int index = aspect_ratio_from_name(name);
             if (index >= 0) aspect_ratio = index;
@@ -2304,6 +2362,7 @@ void save_port_settings(void) {
     fprintf(f, "map3d = %d\n", (int)render_map3d);
     fprintf(f, "scale_mode = %d\n", (int)display_scale_mode);
     fprintf(f, "aspect_ratio = %s\n", aspect_ratio_name(aspect_ratio));
+    if (subtitle_language[0]) fprintf(f, "subtitle_language = %s\n", subtitle_language);
     fclose(f);
 }
 

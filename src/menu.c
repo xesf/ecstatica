@@ -513,6 +513,7 @@ enum {
     SETT_SCALEMODE,
     SETT_SPEED_MODE,
     SETT_WIDESCREEN,
+    SETT_SUBTITLE_LANG,
     SETT_MAX
 };
 
@@ -645,6 +646,10 @@ static void settings_get_value(int id, char *buf, int bufsz) {
     case SETT_SPEED_MODE:
         snprintf(buf, bufsz, "%s", speed_mode_names[e1_speed_mode_step()]);
         break;
+    case SETT_SUBTITLE_LANG:
+        if (subtitle_language[0]) file_font_text(subtitle_language, buf, bufsz);
+        else snprintf(buf, bufsz, "Voice");
+        break;
     case SETT_WIDESCREEN:
         if (aspect_ratio_in_use() == ASPECT_4_3)
             snprintf(buf, bufsz, "4:3 (Original)");
@@ -722,6 +727,19 @@ static void settings_adjust(int id, int dir) {
     case SETT_SPEED_MODE:
         e1_cycle_speed_mode(dir);
         break;
+    case SETT_SUBTITLE_LANG: {
+        /* Voice (follow the clip's language), then each language with captions. */
+        char names[16][48];
+        int n = file_subtitle_languages(names, 16);
+        int cur = 0;
+        for (int i = 0; i < n; i++)
+            if (!strcmp(names[i], subtitle_language)) cur = i + 1;
+        cur = ((cur + dir) % (n + 1) + (n + 1)) % (n + 1);
+        snprintf(subtitle_language, sizeof(subtitle_language), "%s", cur ? names[cur - 1] : "");
+        file_reset_subtitles();
+        save_port_settings();
+        break;
+    }
     case SETT_WIDESCREEN: {
         /* Steps through the ratios this data and build can show, wrapping. */
         int n = aspect_ratio_count(), index = aspect_ratio_in_use();
@@ -738,7 +756,7 @@ static const char *settings_labels[] = {
     "Difficulty", "Language", "Music", "Sound FX", "Subtitles",
     "Subtitle Size", "Subtitle Hold", "Graphics",
     "Supersampling", "3D Lighting", "Background", "Scale Mode",
-    "Speed Mode", "Aspect Ratio"
+    "Speed Mode", "Aspect Ratio", "Captions"
 };
 
 /* Shared driver for Settings and its Enhanced sub-panel: same rows, same
@@ -792,7 +810,7 @@ static void run_settings_panel(const char *title, const int *items, int num_item
             int id = items[sel];
             if (id == SETT_MUSIC || id == SETT_SOUNDFX || id == SETT_SUBTITLES ||
                 id == SETT_GRAPHICS || id == SETT_LIGHTING ||
-                id == SETT_MAP3D || id == SETT_WIDESCREEN)
+                id == SETT_MAP3D || id == SETT_WIDESCREEN || id == SETT_SUBTITLE_LANG)
                 settings_adjust(id, 1);
             platform_delay(150);
         }
@@ -819,6 +837,10 @@ void do_enhanced_menu(void) {
 #endif
     items[num_items++] = SETT_SUBTITLE_SIZE;
     items[num_items++] = SETT_SUBTITLE_HOLD;
+    {
+        char names[16][48];
+        if (file_subtitle_languages(names, 16) > 0) items[num_items++] = SETT_SUBTITLE_LANG;
+    }
     /* Only where a hardware backend actually came up. */
     if (render_available()) {
         items[num_items++] = SETT_SUPERSAMPLE;

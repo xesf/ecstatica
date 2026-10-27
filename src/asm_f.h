@@ -89,6 +89,14 @@ typedef struct {
 int file_find_subtitles(const char *name, const file_subtitle_t **lines);
 void file_reset_subtitles(void);
 
+/* The captions' language: a Text/ folder name, "" to follow the voice. */
+extern char subtitle_language[48];
+/* Fills `names` with the Text/ folders that hold captions for the current
+ * voice (and a script the font can draw); returns how many. */
+int file_subtitle_languages(char names[][48], int max);
+/* UTF-8 into the font's one-byte encoding, for names the menus show. */
+void file_font_text(const char *utf8, char *out, size_t outsz);
+
 /* Prefix prepended to every relative asset path. Platforms without a
  * per-process working directory (openfpgaOS) set it to their data mount
  * before any asset load; desktop builds leave it empty. */
