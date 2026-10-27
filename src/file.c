@@ -1754,6 +1754,13 @@ int file_load_remaster_sound(int16_t sound_index) {
     const char *name = sound_names[sound_index].field_0;
     const char *lang = remaster_language_dir();
     char path[256];
+    /* E1 keeps its DOS recordings for the 320x200 mode, the original game's. */
+    if (game_version == GAME_VERSION_E1 && !mode_svga) {
+        snprintf(path, sizeof(path), "Audio/Voice DOS/%s/%s.wav", lang, name);
+        if (load_wav_sound(sound_index, path)) return 1;
+        snprintf(path, sizeof(path), "Audio/Sounds DOS/%s.wav", name);
+        if (load_wav_sound(sound_index, path)) return 1;
+    }
     snprintf(path, sizeof(path), "Audio/Voice/%s/%s.wav", lang, name);
     if (load_wav_sound(sound_index, path)) return 1;
     if (strcmp(lang, "English") != 0) {
