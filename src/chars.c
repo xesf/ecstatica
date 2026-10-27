@@ -1324,10 +1324,114 @@ char character_set_ref[132][8][6] =
 }
 };
 
-/* Copies the 132 glyphs into character_set; 132..255 stay zeroed for the
- * ASCII fallback. */
-extern char character_set[256][48];
+/* Accented letters. The font is the original's 132 glyphs; the re-release's
+ * captions need Latin-1 and Polish, so those are built from the base letters:
+ * lower case takes its mark in the two empty rows above the x-height, upper
+ * case drops one row to make room for it in row 0. Byte 0xA0-0xFF is its
+ * Latin-1 letter, 0x80-0x8F the Polish ones. */
+#include "display.h"
+#include <string.h>
+
+enum { ACUTE = 1, GRAVE, CIRCUMFLEX, DIAERESIS, TILDE, RING, CEDILLA, OGONEK, STROKE, DOT };
+
+/* Rows 0 and 1 of the mark for lower case; upper case uses row 0 only. */
+static const char *const mark_rows[][2] = {
+    [ACUTE]       = { "...#..", "..#..." },
+    [GRAVE]       = { ".#....", "..#..." },
+    [CIRCUMFLEX]  = { "..#...", ".#.#.." },
+    [DIAERESIS]   = { "      ", ".#.#.." },
+    [RING]        = { ".##...", ".##..." },
+    [DOT]         = { "      ", "..#..." },
+};
+static const char *const mark_tilde[2] = { ".##.#.", "#..#.." };
+
+static void put_row(char *g, int row, const char *pattern) {
+    for (int x = 0; x < 6; x++)
+        if (pattern[x] == '#') g[row * 6 + x] = '#';
+}
+
+static void build_letter(int byte, char base, int mark) {
+    char *g = character_set[132 + byte - 0x80];
+    memcpy(g, character_set[base - 32], 48);
+    int upper = base >= 'A' && base <= 'Z';
+
+    switch (mark) {
+    case CEDILLA: put_row(g, 7, "..#..."); return;
+    case OGONEK:  put_row(g, 7, "....#."); return;
+    case STROKE:  put_row(g, 3, "...#.."); put_row(g, 4, "..#..."); put_row(g, 5, ".#...."); return;
+    }
+
+    if (upper) {
+        memmove(g + 6, g, 42);          /* rows 0..6 down to 1..7 */
+        memset(g, ' ', 6);
+        const char *m = mark == TILDE ? mark_tilde[0] : mark_rows[mark][mark == DIAERESIS ? 1 : 0];
+        if (mark == DOT) m = "..#...";
+        put_row(g, 0, m);
+        return;
+    }
+    if (base == 'i') memset(g, ' ', 6);   /* the dot goes: the mark replaces it */
+    if (mark == TILDE) {
+        put_row(g, 0, mark_tilde[0]);
+        put_row(g, 1, mark_tilde[1]);
+    } else {
+        if (mark_rows[mark][0]) put_row(g, 0, mark_rows[mark][0]);
+        put_row(g, 1, mark_rows[mark][1]);
+    }
+}
+
+static void flip_rows(char *dst, const char *src, int rows) {
+    for (int r = 0; r < rows; r++)
+        memcpy(dst + r * 6, src + (rows - 1 - r) * 6, 6);
+}
+
+static void build_accented(void) {
+    static const struct { int byte; char base; int mark; } letters[] = {
+        { 0xC0, 'A', GRAVE }, { 0xC1, 'A', ACUTE }, { 0xC2, 'A', CIRCUMFLEX },
+        { 0xC3, 'A', TILDE }, { 0xC4, 'A', DIAERESIS }, { 0xC5, 'A', RING },
+        { 0xC7, 'C', CEDILLA }, { 0xC8, 'E', GRAVE }, { 0xC9, 'E', ACUTE },
+        { 0xCA, 'E', CIRCUMFLEX }, { 0xCB, 'E', DIAERESIS }, { 0xCC, 'I', GRAVE },
+        { 0xCD, 'I', ACUTE }, { 0xCE, 'I', CIRCUMFLEX }, { 0xCF, 'I', DIAERESIS },
+        { 0xD1, 'N', TILDE }, { 0xD2, 'O', GRAVE }, { 0xD3, 'O', ACUTE },
+        { 0xD4, 'O', CIRCUMFLEX }, { 0xD5, 'O', TILDE }, { 0xD6, 'O', DIAERESIS },
+        { 0xD9, 'U', GRAVE }, { 0xDA, 'U', ACUTE }, { 0xDB, 'U', CIRCUMFLEX },
+        { 0xDC, 'U', DIAERESIS }, { 0xDD, 'Y', ACUTE },
+        { 0xE0, 'a', GRAVE }, { 0xE1, 'a', ACUTE }, { 0xE2, 'a', CIRCUMFLEX },
+        { 0xE3, 'a', TILDE }, { 0xE4, 'a', DIAERESIS }, { 0xE5, 'a', RING },
+        { 0xE7, 'c', CEDILLA }, { 0xE8, 'e', GRAVE }, { 0xE9, 'e', ACUTE },
+        { 0xEA, 'e', CIRCUMFLEX }, { 0xEB, 'e', DIAERESIS }, { 0xEC, 'i', GRAVE },
+        { 0xED, 'i', ACUTE }, { 0xEE, 'i', CIRCUMFLEX }, { 0xEF, 'i', DIAERESIS },
+        { 0xF1, 'n', TILDE }, { 0xF2, 'o', GRAVE }, { 0xF3, 'o', ACUTE },
+        { 0xF4, 'o', CIRCUMFLEX }, { 0xF5, 'o', TILDE }, { 0xF6, 'o', DIAERESIS },
+        { 0xF9, 'u', GRAVE }, { 0xFA, 'u', ACUTE }, { 0xFB, 'u', CIRCUMFLEX },
+        { 0xFC, 'u', DIAERESIS }, { 0xFD, 'y', ACUTE }, { 0xFF, 'y', DIAERESIS },
+        { 0x80, 'a', OGONEK }, { 0x81, 'c', ACUTE }, { 0x82, 'e', OGONEK },
+        { 0x83, 'l', STROKE }, { 0x84, 'n', ACUTE }, { 0x85, 's', ACUTE },
+        { 0x86, 'z', ACUTE }, { 0x87, 'z', DOT },
+        { 0x88, 'A', OGONEK }, { 0x89, 'C', ACUTE }, { 0x8A, 'E', OGONEK },
+        { 0x8B, 'L', STROKE }, { 0x8C, 'N', ACUTE }, { 0x8D, 'S', ACUTE },
+        { 0x8E, 'Z', ACUTE }, { 0x8F, 'Z', DOT },
+    };
+    for (size_t i = 0; i < sizeof(letters) / sizeof(letters[0]); i++)
+        build_letter(letters[i].byte, letters[i].base, letters[i].mark);
+
+    /* ß from a b whose bowl is closed; ¡ ¿ turn ! and ? over. « » are two chevrons. */
+    static const char *const eszett[8] = { "..##..", ".#..#.", ".#.#..", ".#..#.", ".#..#.", ".#.##.", ".#....", "      " };
+    char *g = character_set[132 + 0xDF - 0x80];
+    memset(g, ' ', 48);
+    for (int r = 0; r < 8; r++) put_row(g, r, eszett[r]);
+    flip_rows(character_set[132 + 0xA1 - 0x80], character_set['!' - 32], 7);
+    flip_rows(character_set[132 + 0xBF - 0x80], character_set['?' - 32], 7);
+    static const char *const left[5] = { "...#..", "..#...", ".#....", "..#...", "...#.." };
+    for (int r = 0; r < 5; r++) {
+        put_row(character_set[132 + 0xAB - 0x80], r + 2, left[r]);
+        for (int x = 0; x < 6; x++)
+            if (left[r][5 - x] == '#') character_set[132 + 0xBB - 0x80][(r + 2) * 6 + x] = '#';
+    }
+}
+
+/* Copies the 132 glyphs into character_set; the rest is built from them. */
 void load_character_set_ref(void) {
+    memset(character_set, ' ', sizeof(character_set));
     for (int i = 0; i < 132; ++i) {
         for (int cy = 0; cy < 8; ++cy) {
             for (int cx = 0; cx < 6; ++cx) {
@@ -1335,4 +1439,5 @@ void load_character_set_ref(void) {
             }
         }
     }
+    build_accented();
 }

@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Added
-- Re-release captions: voice clips with an entry in its `Text/<language>/Subtitles` files show timed subtitles, E1's included. Accented letters show as their plain letter, as the font has no others.
+- Re-release captions: voice clips with an entry in its `Text/<language>/Subtitles` files show timed subtitles, E1's included. The font gained the accented letters of French, German, Spanish, Italian, Portuguese and Polish.
 - E1 re-release: the 320x200 mode plays the DOS recordings (`Audio/Sounds DOS`, `Audio/Voice DOS`), the original game's. They take effect when the game starts or a clip is first loaded, not on a mode switch.
 - macOS: the music plays through the re-release's bundled GeneralUser GS soundfont (or `ECSTATICA_SOUNDFONT`), not the thin OS bank, so it sounds as it does on Linux.
 

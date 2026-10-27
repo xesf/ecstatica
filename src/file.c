@@ -1811,6 +1811,24 @@ static const char *fold_latin(uint32_t c) {
     return NULL;
 }
 
+/* The byte the font (chars.c) draws code point `c` with, or 0: Latin-1 letters
+ * as they are, the Polish ones at 0x80-0x8F. */
+static int font_byte(uint32_t c) {
+    static const uint32_t polish[16] = {
+        0x105, 0x107, 0x119, 0x142, 0x144, 0x15B, 0x17A, 0x17C,
+        0x104, 0x106, 0x118, 0x141, 0x143, 0x15A, 0x179, 0x17B,
+    };
+    for (int i = 0; i < 16; i++)
+        if (c == polish[i]) return 0x80 + i;
+    if (c < 0xA0 || c > 0xFF) return 0;
+    if (c == 0xA1 || c == 0xBF || c == 0xAB || c == 0xBB || c == 0xDF || c == 0xFF) return (int)c;
+    if (c >= 0xC0 && c <= 0xFD && c != 0xC6 && c != 0xD0 && c != 0xD7 && c != 0xD8 &&
+        c != 0xDE && c != 0xE6 && c != 0xF0 && c != 0xF7 && c != 0xF8 && c != 0xFE &&
+        c != 0xC6 && c != 0xDF)
+        return (int)c;
+    return 0;
+}
+
 /* Appends the font-encoded form of code point `c`, upper-casing the folded
  * letter when the original was upper case. Returns the new length. */
 static size_t put_code_point(char *out, size_t n, uint32_t c) {
@@ -1821,9 +1839,9 @@ static size_t put_code_point(char *out, size_t n, uint32_t c) {
     case 0x201C: case 0x201D: case 0xAB: case 0xBB: out[n++] = '"'; return n;
     case 0x2013: case 0x2014: out[n++] = '-'; return n;
     case 0x2026: out[n++] = '.'; out[n++] = '.'; out[n++] = '.'; return n;
-    case 0xA1: out[n++] = '!'; return n;
-    case 0xBF: out[n++] = '?'; return n;
     }
+    int glyph = font_byte(c);
+    if (glyph) { out[n++] = (char)glyph; return n; }
     const char *to = fold_latin(c);
     if (!to) { out[n++] = '?'; return n; }
     /* The Extended-A table holds lower case; its upper-case letters are the

@@ -185,7 +185,10 @@ extern int16_t pen_position_x[6];
 extern int16_t pen_position_y[6];
 extern int16_t tx_w;
 extern int16_t tx_h;
-extern char character_set[256][48];
+/* The 132 original glyphs, then one per byte 0x80-0xFF (Latin-1 letters, and
+ * Polish ones at 0x80-0x8F), built from them at start-up. */
+#define CHARACTER_SET_SIZE 260
+extern char character_set[CHARACTER_SET_SIZE][48];
 extern int16_t display_mode;
 extern matrix3x3_t view_matrix;
 extern vector_t view_rot;

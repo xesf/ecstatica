@@ -1131,6 +1131,10 @@ int convert_ascii(int ascii_code) {
     if (ascii_code >= 32 && ascii_code <= 126) {
         return ascii_code - 32;
     }
+    /* The glyphs chars.c builds for the re-release's accented letters. */
+    if (ascii_code >= 0x80 && ascii_code <= 0xFF) {
+        return 132 + ascii_code - 0x80;
+    }
     return 102;  /* fallback character */
 }
 

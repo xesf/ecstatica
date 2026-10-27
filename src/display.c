@@ -53,7 +53,7 @@ int16_t pen_position_x[6];
 int16_t pen_position_y[6];
 int16_t tx_w = 6;
 int16_t tx_h = 8;
-char character_set[256][48];
+char character_set[CHARACTER_SET_SIZE][48];
 
 int16_t display_mode = 0;
 

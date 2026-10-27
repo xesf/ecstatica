@@ -100,9 +100,11 @@ shown by the queue in `src/req.c`.
 
 Lines that share a `delay_ms` appear together (a two-line caption); the next
 delay replaces them. The delay counts from the start of the clip. E1 has 231
-entries, E2 22 (intro, hints, sit, outro, two others). The port's font is
-ASCII, so the reader folds accented letters to their base letter and curly
-quotes, dashes and ellipses to ASCII. A scripted caption (`CT_SUBTITLE`)
+entries, E2 22 (intro, hints, sit, outro, two others). The reader turns the
+text into the port's one-byte font encoding: Latin-1 letters keep their byte
+and the Polish ones take 0x80-0x8F; `chars.c` builds those glyphs from the
+base font. Other letters fold to the nearest one, and curly quotes, dashes and
+ellipses to ASCII. A scripted caption (`CT_SUBTITLE`)
 wins: it drops the queue, and a clip that starts while one is up gets none.
 
 `language.json` beside the folder gives the font (`DOS`, `Western`, `CJK`),
