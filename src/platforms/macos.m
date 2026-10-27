@@ -854,6 +854,34 @@ static AVMIDIPlayer *s_midi_player = nil;
 static NSData *s_midi_data = nil;
 static bool s_midi_loop = false;
 
+/* A soundfont for the music: ECSTATICA_SOUNDFONT, else one beside the game
+ * data (the re-release bundles GeneralUser GS in Audio/Music/Instruments),
+ * else nil for the OS bank, which is thin. */
+static NSURL *midi_soundfont(void) {
+    static NSURL *url = nil;
+    static bool searched = false;
+    if (searched) return url;
+    searched = true;
+
+    NSFileManager *fm = [NSFileManager defaultManager];
+    const char *env = getenv("ECSTATICA_SOUNDFONT");
+    if (env && *env && [fm isReadableFileAtPath:@(env)]) {
+        url = [NSURL fileURLWithPath:@(env)];
+        return url;
+    }
+    for (NSString *dir in @[ @"Audio/Music/Instruments", @"." ]) {
+        for (NSString *name in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+            NSString *ext = name.pathExtension.lowercaseString;
+            if ([ext isEqualToString:@"sf2"] || [ext isEqualToString:@"sf3"]) {
+                url = [NSURL fileURLWithPath:[fm.currentDirectoryPath
+                    stringByAppendingPathComponent:[dir stringByAppendingPathComponent:name]]];
+                return url;
+            }
+        }
+    }
+    return url;
+}
+
 int platform_midi_play(const void *smf_data, int length, bool loop) {
     if (!smf_data || length <= 0) return -1;
 
@@ -862,7 +890,7 @@ int platform_midi_play(const void *smf_data, int length, bool loop) {
     NSData *data = [NSData dataWithBytes:smf_data length:length];
     NSError *err = nil;
     AVMIDIPlayer *player = [[AVMIDIPlayer alloc] initWithData:data
-                                                soundBankURL:nil
+                                                soundBankURL:midi_soundfont()
                                                        error:&err];
     if (!player || err) {
         NSLog(@"[MIDI] init failed: %@", err);

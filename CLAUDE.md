@@ -45,7 +45,8 @@ builds take `PROFILE=1` / `-DPROFILE=ON` for `prof.log` (frame phases, see
 `src/prof.h`).
 
 **Linux music (optional):** macOS and Windows get a General MIDI synth from the
-OS (`AVMIDIPlayer` / MCI `sequencer`); Linux has no equivalent, so tunes are
+OS (`AVMIDIPlayer` / MCI `sequencer`; macOS uses the re-release's bundled
+soundfont or `$ECSTATICA_SOUNDFONT` instead when there is one); Linux has no equivalent, so tunes are
 rendered by FluidSynth. `libfluidsynth` is `dlopen`'d at runtime, not linked —
 it is not a build dependency, and without it the game runs with music silent
 (SFX and speech are unaffected, they go through the ALSA mixer). Needs a GM

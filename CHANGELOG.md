@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file.
 ### Added
 - Re-release captions: voice clips with an entry in its `Text/<language>/Subtitles` files show timed subtitles, E1's included. Accented letters show as their plain letter, as the font has no others.
 - E1 re-release: the 320x200 mode plays the DOS recordings (`Audio/Sounds DOS`, `Audio/Voice DOS`), the original game's. They take effect when the game starts or a clip is first loaded, not on a mode switch.
+- macOS: the music plays through the re-release's bundled GeneralUser GS soundfont (or `ECSTATICA_SOUNDFONT`), not the thin OS bank, so it sounds as it does on Linux.
 
 ## [0.9.7] - 2026-10-27
 

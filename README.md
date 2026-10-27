@@ -171,7 +171,7 @@ Game data is not committed. Place original game files under `data/`:
 The modern re-release folders (`Code/`, `Views/`, `Graphics/`, `Text/`) work
 as they are installed: point the game at the folder that holds `Code/`.
 Sound effects, speech and MIDI music come from its `Audio/` folder, and its
-bundled GeneralUser GS soundfont plays the music on Linux, web, Android and iOS.
+bundled GeneralUser GS soundfont plays the music on macOS, Linux, web, Android and iOS.
 It also runs wider than 4:3 on desktop and PS Vita: the original 4:3 view stays
 in the middle and the re-release's wider renders of each camera fill the sides.
 16:9 is the default. The full release (`Views/Modern`) also offers 16:10, 21:9
