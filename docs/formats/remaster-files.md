@@ -86,6 +86,29 @@ other pairs. E1 files carry four pairs, the E2 Modern files one.
   Modern 1280x360 down to 480, i.e. no more than the original), centred the
   same way. The screen columns past them stay black.
 
+## `Text/<language>/Subtitles/<voice>.json`
+
+Timed captions for voice clips. E2 has a file per voice language in every text
+language folder (`Text/Deutsch/Subtitles/Polski.json`, ...); E1 only
+`English.json`. UTF-8 JSON. Reader: `file_find_subtitles()` in `src/file.c`;
+shown by the queue in `src/req.c`.
+
+```
+[ { "sounds": ["fhh6_1", "hh6-1v"],        # clip names: Win95 and DOS names (E1)
+    "subtitles": [ { "delay_ms": 0, "text": "Ah, noo..." }, ... ] }, ... ]
+```
+
+Lines that share a `delay_ms` appear together (a two-line caption); the next
+delay replaces them. The delay counts from the start of the clip. E1 has 231
+entries, E2 22 (intro, hints, sit, outro, two others). The port's font is
+ASCII, so the reader folds accented letters to their base letter and curly
+quotes, dashes and ellipses to ASCII. A scripted caption (`CT_SUBTITLE`)
+wins: it drops the queue, and a clip that starts while one is up gets none.
+
+`language.json` beside the folder gives the font (`DOS`, `Western`, `CJK`),
+the subtitle scale and a line limit; `menu.json` and `control_bindings.json`
+are translated UI strings. The port reads none of the three yet.
+
 ## Script tokens
 
 The re-release recompiled a few scripts with two new tokens, appended after the

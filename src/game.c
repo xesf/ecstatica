@@ -958,6 +958,7 @@ void do_execute_code(code_t *code, actor_t *actor) {
                     if (volume > 127) volume = 127;
                 }
                 if (volume > 64 && sub_index >= 0 && sub_index < 20) {
+                    subtitles_cancel_queue();
                     subtitle_length[sub_index] = name_length;
                     subtitle_text[sub_index] = (char *)&tokens[pc];
                     subtitle_status[sub_index] = 1;

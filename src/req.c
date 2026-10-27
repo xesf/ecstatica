@@ -14,6 +14,7 @@
 #include "platform.h"
 #include "music.h"
 #include "win.h"
+#include "asm_f.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -517,6 +518,68 @@ void show_subtitle(const char *text_str, int duration) {
     }
 }
 
+/* The re-release's own captions: a voice clip that starts with no scripted
+ * caption on screen queues its Text/<language>/Subtitles lines, each group
+ * sharing a delay going up when that much of the clip has played. A scripted
+ * caption (CT_SUBTITLE) wins and drops the queue. */
+static struct {
+    const file_subtitle_t *lines;
+    int count, next;
+    int32_t start_rt;
+} sub_queue;
+
+void subtitles_voice_started(const char *name) {
+    sub_queue.lines = NULL;
+    sub_queue.count = sub_queue.next = 0;
+    if (!subtitles_on || !name) return;
+    for (int i = 0; i < MAX_SUBTITLES; i++)
+        if (subtitle_status[i]) return;
+
+    const file_subtitle_t *lines;
+    int count = file_find_subtitles(name, &lines);
+    if (!count) return;
+    DBG_LOG(2, "[SUBT] re-release captions for '%s': %d lines\n", name, count);
+    sub_queue.lines = lines;
+    sub_queue.count = count;
+    sub_queue.start_rt = my_time();
+}
+
+void subtitles_cancel_queue(void) {
+    sub_queue.lines = NULL;
+    sub_queue.count = sub_queue.next = 0;
+}
+
+static void subtitles_run_queue(void) {
+    if (!sub_queue.lines) return;
+    int32_t elapsed_ms = (int32_t)(((int64_t)(my_time() - sub_queue.start_rt) * 1000) /
+                                   MY_TIME_PER_SEC);
+    if (sub_queue.next >= sub_queue.count) {
+        sub_queue.lines = NULL;
+        return;
+    }
+    int delay = sub_queue.lines[sub_queue.next].delay_ms;
+    if (elapsed_ms < delay) return;
+
+    /* Show the last group already due: a stalled frame must not flash every
+     * line it missed. */
+    int first = sub_queue.next, end;
+    for (;;) {
+        delay = sub_queue.lines[first].delay_ms;
+        end = first;
+        while (end < sub_queue.count && sub_queue.lines[end].delay_ms == delay) end++;
+        if (end < sub_queue.count && sub_queue.lines[end].delay_ms <= elapsed_ms) {
+            first = end;
+            continue;
+        }
+        break;
+    }
+
+    req_clear_subtitles();
+    for (int i = first; i < end && i - first < MAX_SUBTITLES; i++)
+        show_subtitle(sub_queue.lines[i].text, 0);
+    sub_queue.next = end;
+}
+
 /* req_clear_subtitles  E1: ? | E2P: 0x42AC18 */
 void req_clear_subtitles(void) {
     for (int i = 0; i < MAX_SUBTITLES; i++) {
@@ -536,6 +599,8 @@ void req_clear_subtitles(void) {
  * rect get their drawn bit cleared so draw_stuck_parts renders them again. */
 void clear_expired_subtitles(void) {
     if (!subtitles_on) return;
+
+    subtitles_run_queue();
 
     /* The speech end time is latched when the caption is posted, or the next
      * paragraph's sample would keep this line up past its own audio. */

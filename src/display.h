@@ -242,6 +242,10 @@ void show_parts(void);
 void clear_expired_subtitles(void);
 void draw_subtitles(void);
 void show_subtitle(const char *text_str, int duration);
+/* The re-release's own captions (req.c): queued when a voice clip starts with
+ * no scripted caption up, dropped when a script posts one. */
+void subtitles_voice_started(const char *name);
+void subtitles_cancel_queue(void);
 void req_clear_subtitles(void);
 
 /* Matrix / vector operations */

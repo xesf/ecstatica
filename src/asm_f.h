@@ -77,6 +77,18 @@ int file_wide_view_reach(void);
  * when the build has no zstd or the file is missing. */
 int file_read_wide_view(int camera, int width, char *img, int16_t *mask);
 
+/* One timed line of the re-release's subtitle files (Text/<language>/Subtitles), text
+ * folded to the ASCII the port's font has. */
+typedef struct {
+    int delay_ms;
+    char *text;
+} file_subtitle_t;
+
+/* The lines for sound `name` (from its start), or 0 when there are none. The
+ * array stays valid until file_reset_subtitles(). */
+int file_find_subtitles(const char *name, const file_subtitle_t **lines);
+void file_reset_subtitles(void);
+
 /* Prefix prepended to every relative asset path. Platforms without a
  * per-process working directory (openfpgaOS) set it to their data mount
  * before any asset load; desktop builds leave it empty. */

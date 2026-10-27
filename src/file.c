@@ -1764,6 +1764,288 @@ int file_load_remaster_sound(int16_t sound_index) {
     return load_wav_sound(sound_index, path);
 }
 
+/* Text/<language>/Subtitles/<voice>.json: a list of {"sounds": [names],
+ * "subtitles": [{"delay_ms", "text"}]}. The text is UTF-8; the port's font
+ * has the ASCII glyphs only, so letters are folded to their base letter and
+ * typographic punctuation to its ASCII form. */
+typedef struct {
+    int first, count;
+    char names[2][24];
+} sub_entry_t;
+
+static struct {
+    int loaded;
+    sub_entry_t *entries;
+    int num_entries;
+    file_subtitle_t *lines;
+    int num_lines;
+} sub_db;
+
+static const char *fold_latin(uint32_t c) {
+    /* Latin-1 supplement, Latin Extended-A, then the Polish and other
+     * letters that matter in the shipped languages. */
+    static const struct { uint32_t lo, hi; const char *to; } map[] = {
+        { 0xC0, 0xC5, "A" }, { 0xC6, 0xC6, "AE" }, { 0xC7, 0xC7, "C" },
+        { 0xC8, 0xCB, "E" }, { 0xCC, 0xCF, "I" }, { 0xD1, 0xD1, "N" },
+        { 0xD2, 0xD6, "O" }, { 0xD8, 0xD8, "O" }, { 0xD9, 0xDC, "U" },
+        { 0xDD, 0xDD, "Y" }, { 0xDF, 0xDF, "ss" }, { 0xE0, 0xE5, "a" },
+        { 0xE6, 0xE6, "ae" }, { 0xE7, 0xE7, "c" }, { 0xE8, 0xEB, "e" },
+        { 0xEC, 0xEF, "i" }, { 0xF1, 0xF1, "n" }, { 0xF2, 0xF6, "o" },
+        { 0xF8, 0xF8, "o" }, { 0xF9, 0xFC, "u" }, { 0xFD, 0xFD, "y" },
+        { 0xFF, 0xFF, "y" }, { 0x100, 0x105, "a" }, { 0x106, 0x10D, "c" },
+        { 0x10E, 0x111, "d" }, { 0x112, 0x11B, "e" }, { 0x11C, 0x123, "g" },
+        { 0x128, 0x131, "i" }, { 0x139, 0x142, "l" }, { 0x143, 0x148, "n" },
+        { 0x14C, 0x151, "o" }, { 0x152, 0x153, "oe" }, { 0x154, 0x159, "r" },
+        { 0x15A, 0x161, "s" }, { 0x162, 0x167, "t" }, { 0x168, 0x173, "u" },
+        { 0x179, 0x17E, "z" },
+    };
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+        if (c >= map[i].lo && c <= map[i].hi) return map[i].to;
+    return NULL;
+}
+
+/* Appends the font-encoded form of code point `c`, upper-casing the folded
+ * letter when the original was upper case. Returns the new length. */
+static size_t put_code_point(char *out, size_t n, uint32_t c) {
+    if (c >= 32 && c < 127) { out[n++] = (char)c; return n; }
+    switch (c) {
+    case 0xA0: out[n++] = ' '; return n;
+    case 0x2018: case 0x2019: case 0x201B: out[n++] = '\''; return n;
+    case 0x201C: case 0x201D: case 0xAB: case 0xBB: out[n++] = '"'; return n;
+    case 0x2013: case 0x2014: out[n++] = '-'; return n;
+    case 0x2026: out[n++] = '.'; out[n++] = '.'; out[n++] = '.'; return n;
+    case 0xA1: out[n++] = '!'; return n;
+    case 0xBF: out[n++] = '?'; return n;
+    }
+    const char *to = fold_latin(c);
+    if (!to) { out[n++] = '?'; return n; }
+    /* The Extended-A table holds lower case; its upper-case letters are the
+     * even code points (Latin Extended-A pairs, 0x139-0x148 excepted). */
+    int upper = c >= 0x100 && c < 0x17F && ((c >= 0x139 && c <= 0x148) ? (c & 1) : !(c & 1));
+    for (; *to; to++)
+        out[n++] = (upper && to[0] >= 'a' && to[0] <= 'z') ? (char)(*to - 32) : *to;
+    return n;
+}
+
+typedef struct { const char *p, *end; } json_t;
+
+static void json_ws(json_t *j) {
+    while (j->p < j->end && (*j->p == ' ' || *j->p == '\n' || *j->p == '\r' || *j->p == '\t')) j->p++;
+}
+
+static int hex4(const char *p, uint32_t *out) {
+    uint32_t v = 0;
+    for (int i = 0; i < 4; i++) {
+        char c = p[i];
+        v <<= 4;
+        if (c >= '0' && c <= '9') v |= (uint32_t)(c - '0');
+        else if (c >= 'a' && c <= 'f') v |= (uint32_t)(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') v |= (uint32_t)(c - 'A' + 10);
+        else return 0;
+    }
+    *out = v;
+    return 1;
+}
+
+/* A JSON string at j->p, font-encoded into a new buffer. */
+static char *json_string(json_t *j) {
+    if (j->p >= j->end || *j->p != '"') return NULL;
+    j->p++;
+    char *out = (char *)malloc((size_t)(j->end - j->p) * 3 + 4);
+    if (!out) return NULL;
+    size_t n = 0;
+    while (j->p < j->end && *j->p != '"') {
+        uint32_t c = (unsigned char)*j->p++;
+        if (c == '\\' && j->p < j->end) {
+            char e = *j->p++;
+            c = e == 'n' ? ' ' : e == 't' ? ' ' : (unsigned char)e;
+            if (e == 'u') {
+                uint32_t u;
+                if (j->end - j->p < 4 || !hex4(j->p, &u)) { free(out); return NULL; }
+                j->p += 4;
+                if (u >= 0xD800 && u < 0xDC00 && j->end - j->p >= 6 && j->p[0] == '\\' &&
+                    j->p[1] == 'u') {
+                    uint32_t lo;
+                    if (hex4(j->p + 2, &lo)) { u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00); j->p += 6; }
+                }
+                c = u;
+            }
+        } else if (c >= 0xC0) {
+            int extra = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1;
+            c &= 0x3F >> extra;
+            for (int i = 0; i < extra && j->p < j->end; i++)
+                c = c << 6 | ((unsigned char)*j->p++ & 0x3F);
+        }
+        n = put_code_point(out, n, c);
+    }
+    if (j->p >= j->end) { free(out); return NULL; }
+    j->p++;
+    out[n] = '\0';
+    return out;
+}
+
+static int json_skip(json_t *j) {
+    json_ws(j);
+    if (j->p >= j->end) return 0;
+    if (*j->p == '"') { char *s = json_string(j); free(s); return s != NULL; }
+    if (*j->p == '{' || *j->p == '[') {
+        char close = *j->p == '{' ? '}' : ']';
+        j->p++;
+        for (;;) {
+            json_ws(j);
+            if (j->p >= j->end) return 0;
+            if (*j->p == close) { j->p++; return 1; }
+            if (*j->p == ',' || *j->p == ':') { j->p++; continue; }
+            if (!json_skip(j)) return 0;
+        }
+    }
+    while (j->p < j->end && !strchr(",:]} \n\r\t", *j->p)) j->p++;
+    return 1;
+}
+
+static int json_expect(json_t *j, char c) {
+    json_ws(j);
+    if (j->p >= j->end || *j->p != c) return 0;
+    j->p++;
+    return 1;
+}
+
+/* {"delay_ms": n, "text": "..."} */
+static int parse_sub_line(json_t *j, file_subtitle_t *line) {
+    if (!json_expect(j, '{')) return 0;
+    line->delay_ms = 0;
+    line->text = NULL;
+    for (;;) {
+        json_ws(j);
+        if (j->p < j->end && *j->p == '}') { j->p++; return line->text != NULL; }
+        if (j->p < j->end && *j->p == ',') { j->p++; continue; }
+        char *key = json_string(j);
+        if (!key || !json_expect(j, ':')) { free(key); return 0; }
+        json_ws(j);
+        if (!strcmp(key, "text")) {
+            free(line->text);
+            line->text = json_string(j);
+            if (!line->text) { free(key); return 0; }
+        } else if (!strcmp(key, "delay_ms")) {
+            line->delay_ms = (int)strtol(j->p, NULL, 10);
+            if (!json_skip(j)) { free(key); return 0; }
+        } else if (!json_skip(j)) {
+            free(key);
+            return 0;
+        }
+        free(key);
+    }
+}
+
+static int parse_sub_entry(json_t *j) {
+    if (!json_expect(j, '{')) return 0;
+    sub_entry_t e;
+    memset(&e, 0, sizeof(e));
+    e.first = sub_db.num_lines;
+    int names = 0;
+    for (;;) {
+        json_ws(j);
+        if (j->p < j->end && *j->p == '}') { j->p++; break; }
+        if (j->p < j->end && *j->p == ',') { j->p++; continue; }
+        char *key = json_string(j);
+        if (!key || !json_expect(j, ':')) { free(key); return 0; }
+        int ok = 1;
+        if (!strcmp(key, "sounds") && json_expect(j, '[')) {
+            for (;;) {
+                json_ws(j);
+                if (j->p < j->end && *j->p == ']') { j->p++; break; }
+                if (j->p < j->end && *j->p == ',') { j->p++; continue; }
+                char *name = json_string(j);
+                if (!name) { ok = 0; break; }
+                if (names < 2) snprintf(e.names[names++], sizeof(e.names[0]), "%s", name);
+                free(name);
+            }
+        } else if (!strcmp(key, "subtitles") && json_expect(j, '[')) {
+            for (;;) {
+                json_ws(j);
+                if (j->p < j->end && *j->p == ']') { j->p++; break; }
+                if (j->p < j->end && *j->p == ',') { j->p++; continue; }
+                file_subtitle_t line;
+                if (!parse_sub_line(j, &line)) { ok = 0; break; }
+                file_subtitle_t *grown = (file_subtitle_t *)realloc(
+                    sub_db.lines, (size_t)(sub_db.num_lines + 1) * sizeof(*grown));
+                if (!grown) { free(line.text); ok = 0; break; }
+                sub_db.lines = grown;
+                sub_db.lines[sub_db.num_lines++] = line;
+                e.count++;
+            }
+        } else {
+            ok = json_skip(j);
+        }
+        free(key);
+        if (!ok) return 0;
+    }
+    sub_entry_t *grown = (sub_entry_t *)realloc(
+        sub_db.entries, (size_t)(sub_db.num_entries + 1) * sizeof(*grown));
+    if (!grown) return 0;
+    sub_db.entries = grown;
+    sub_db.entries[sub_db.num_entries++] = e;
+    return 1;
+}
+
+static int load_subtitle_file(const char *path) {
+    FILE *f = fopen_ci(path, "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *data = size > 0 && size < (16 << 20) ? (char *)malloc((size_t)size) : NULL;
+    int ok = data && fread(data, 1, (size_t)size, f) == (size_t)size;
+    fclose(f);
+    if (ok) {
+        json_t j = { data, data + size };
+        if (size >= 3 && !memcmp(data, "\xEF\xBB\xBF", 3)) j.p += 3;
+        ok = json_expect(&j, '[');
+        while (ok) {
+            json_ws(&j);
+            if (j.p < j.end && *j.p == ']') break;
+            if (j.p < j.end && *j.p == ',') { j.p++; continue; }
+            ok = parse_sub_entry(&j);
+        }
+    }
+    free(data);
+    if (!ok) DBG_LOG(1, "[FILE] %s: unreadable subtitle file\n", path);
+    return ok;
+}
+
+/* Timed subtitles for the sound `name`, or 0 when the re-release has none.
+ * E2 ships one file per voice language; E1 only English. */
+int file_find_subtitles(const char *name, const file_subtitle_t **lines) {
+    if (!remaster_layout || !name || !name[0]) return 0;
+    if (!sub_db.loaded) {
+        sub_db.loaded = 1;
+        const char *lang = remaster_language_dir();
+        char path[256];
+        snprintf(path, sizeof(path), "Text/%s/Subtitles/%s.json", lang, lang);
+        if (!load_subtitle_file(path) && strcmp(lang, "English") != 0) {
+            snprintf(path, sizeof(path), "Text/English/Subtitles/English.json");
+            load_subtitle_file(path);
+        }
+    }
+    for (int i = 0; i < sub_db.num_entries; i++) {
+        const sub_entry_t *e = &sub_db.entries[i];
+        if (!e->count) continue;
+        if (!strcasecmp(e->names[0], name) || (e->names[1][0] && !strcasecmp(e->names[1], name))) {
+            *lines = &sub_db.lines[e->first];
+            return e->count;
+        }
+    }
+    return 0;
+}
+
+/* Forget the loaded file; the voice language changed. */
+void file_reset_subtitles(void) {
+    for (int i = 0; i < sub_db.num_lines; i++) free(sub_db.lines[i].text);
+    free(sub_db.lines);
+    free(sub_db.entries);
+    memset(&sub_db, 0, sizeof(sub_db));
+}
+
 /* file_read_repertoire  E1: ? | E2P: 0x426428 */
 void file_read_repertoire(FILE *f) {
     if (!f) return;

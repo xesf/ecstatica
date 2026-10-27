@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Re-release captions: voice clips with an entry in its `Text/<language>/Subtitles` files show timed subtitles, E1's included. Accented letters show as their plain letter, as the font has no others.
+
 ## [0.9.7] - 2026-10-27
 
 ### Added

@@ -357,6 +357,10 @@ void start_playing_sample(sound_t *sound, int loop, int volume) {
         if (sound_driver) {
             play_sound_win95(sound, volume);
         }
+
+        if (remaster_layout && sound_names && sound->sound_name_index >= 0 &&
+            sound->sound_name_index < SOUND_TAB_SIZE)
+            subtitles_voice_started(sound_names[sound->sound_name_index].field_0);
     }
 }
 

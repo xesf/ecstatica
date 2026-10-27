@@ -668,6 +668,7 @@ static void settings_adjust(int id, int dir) {
         if (language == 3) language += dir;
         if (language < 0) language = 0;
         if (language >= mx) language = mx - 1;
+        file_reset_subtitles();
         break;
     }
     case SETT_MUSIC:
