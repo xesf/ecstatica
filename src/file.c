@@ -3511,13 +3511,20 @@ check_add_thing:
             /* E2's database was re-saved at version 55, but the re-release
              * ships the loose files in every version back to 33. Each later
              * version gave meaning to bits an older file may have set, so
-             * those are dropped (Ecstatica II.exe, sub_140113ED0). */
-            if (game_version == GAME_VERSION_E2) {
+             * those are dropped (Ecstatica II.exe, sub_140113ED0). The 1994
+             * DOS release of E1 ships files back to version 7; the bits up to
+             * version 24 are those its 1996 re-save no longer has. */
+            {
                 int v = file_version;
                 uint16_t fl = selected_thing->flags;
                 if (v <= 16) fl &= ~0x0020;
                 if (v <= 23) fl &= ~0x4000;
                 if (v <= 24) fl &= ~0x1000;
+                selected_thing->flags = fl;
+            }
+            if (game_version == GAME_VERSION_E2) {
+                int v = file_version;
+                uint16_t fl = selected_thing->flags;
                 if (v <= 32) selected_thing->state_flags = 0;
                 if (v <= 46) fl &= ~0x0004;
                 if (v <= 51) fl &= ~0x0010;
