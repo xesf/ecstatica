@@ -2026,7 +2026,9 @@ static int load_subtitle_file(const char *path) {
     int ok = data && fread(data, 1, (size_t)size, f) == (size_t)size;
     fclose(f);
     if (ok) {
-        json_t j = { data, data + size };
+        json_t j;
+        j.p = data;
+        j.end = data + size;
         if (size >= 3 && !memcmp(data, "\xEF\xBB\xBF", 3)) j.p += 3;
         ok = json_expect(&j, '[');
         while (ok) {
@@ -2114,7 +2116,10 @@ static int compare_names(const void *a, const void *b) {
 int file_subtitle_languages(char names[][48], int max) {
     if (!remaster_layout) return 0;
     char path[512];
-    sub_lang_list_t list = { names, 0, max };
+    sub_lang_list_t list;
+    list.names = names;
+    list.n = 0;
+    list.max = max;
     file_list_dir("", "Text", path, sizeof(path), collect_sub_language, &list);
     qsort(names, (size_t)list.n, 48, compare_names);
     return list.n;
