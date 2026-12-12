@@ -10,6 +10,9 @@ All notable changes to this project are documented in this file.
 - E1 re-release: the 320x200 mode plays the DOS recordings (`Audio/Sounds DOS`, `Audio/Voice DOS`), the original game's. They take effect when the game starts or a clip is first loaded, not on a mode switch.
 - macOS: the music plays through the re-release's bundled GeneralUser GS soundfont (or `ECSTATICA_SOUNDFONT`), not the thin OS bank, so it sounds as it does on Linux.
 
+### Fixed
+- E1: a Win95 folder with neither `PALLETTE.RAW` nor `TITLE_S.RAW` no longer plays behind a black screen. The default palette now also comes from `TSCREEN.RAW`. Reported on Android, where importing only the Win95 files gives such a folder.
+
 ## [0.9.7] - 2026-10-27
 
 ### Added
