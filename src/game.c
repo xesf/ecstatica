@@ -4565,15 +4565,20 @@ void free_taction(taction_t *taction) {
         taction->taction_index = -1;
 }
 
+/* The 1994 DOS release names its files 8.3, so "traveller" is TRAVELLE.FAN. */
 static void try_merge_with_case(const char *dir_lower, const char *dir_upper,
                                 const char *name, const char *ext) {
     char path[128];
     (void)dir_lower;
-    snprintf(path, sizeof(path), "%s/%s.%s", dir_upper, name, ext);
-    FILE *f = fopen_ci(path, "rb");
-    if (f) {
-        fclose(f);
-        merge_a_file(path, 1);
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass && strlen(name) <= 8) break;
+        snprintf(path, sizeof(path), "%s/%.*s.%s", dir_upper, pass ? 8 : 127, name, ext);
+        FILE *f = fopen_ci(path, "rb");
+        if (f) {
+            fclose(f);
+            merge_a_file(path, 1);
+            return;
+        }
     }
 }
 

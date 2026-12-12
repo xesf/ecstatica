@@ -2259,9 +2259,19 @@ void load_a_sound(int sound_index) {
     } else if (remaster_layout) {
         file_load_remaster_sound((int16_t)sound_index);
     } else if (sound_names && sound_names[sound_index].field_0[0]) {
+        /* The 1994 DOS release names its files 8.3. */
+        const char *name = sound_names[sound_index].field_0;
         char path[128];
-        snprintf(path, sizeof(path), "sounds/%s.fan", sound_names[sound_index].field_0);
-        merge_a_file(path, 1);
+        snprintf(path, sizeof(path), "sounds/%s.fan", name);
+        FILE *f = fopen_ci(path, "rb");
+        if (!f && strlen(name) > 8) {
+            snprintf(path, sizeof(path), "sounds/%.8s.fan", name);
+            f = fopen_ci(path, "rb");
+        }
+        if (f) {
+            fclose(f);
+            merge_a_file(path, 1);
+        }
     }
 }
 
