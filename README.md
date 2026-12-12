@@ -21,7 +21,7 @@ this project runs from the re-release files as installed (see [Data Folder](#dat
 
 Primary reverse-engineering target is `E2WIN95.EXE` (Ecstatica 2 Win95 build, which includes high-res mode). Ecstatica 1 is a secondary target and runs from the same binary — game version is auto-detected at runtime.
 
-The goal is a single native executable that runs both games on modern systems (macOS, Linux, Windows) using the original game data.
+The goal is a single native executable that runs both games on modern systems (macOS, Linux, Windows, and the ports listed under [Status](#status)) using the original game data or the 2026 re-release.
 
 ![Ecstatica 1](docs/e1.png)
 ![Ecstatica 2](docs/e2.png)
@@ -48,14 +48,15 @@ The goal is a single native executable that runs both games on modern systems (m
 ![Ecstatica 2](docs/e2-scenes.png)
 
 ## Community
-* Discord: https://discord.gg/msQB6yBP9
+* Discord: https://discord.gg/5zRrgwYCu
 
 ## Status
 
 * Build system: CMake + Makefile wrapper
 * Platforms: macOS (Cocoa/NSView framebuffer), Linux (X11/GLX), Windows (Win32) — all tested
+* Other ports, each with a README under `platforms/`: DOS and Win9x (Open Watcom), web (Emscripten), Android, iOS/iPadOS, PS Vita, PSP, Analogue Pocket / MiSTer (openfpgaOS), Steam Deck (the Linux build)
 * Input: keyboard + mouse + gamepad (Steam Deck, Xbox, PlayStation, generic HID)
-* Renderer: 8-bit indexed palette framebuffer, palette expansion + scale in `platform_blit`
+* Renderer: 8-bit indexed palette framebuffer, palette expansion + scale in `platform_blit`; optional OpenGL 3.3 3D map on desktop
 * Modules ported: init, display, ellipse, tri, asm_f (fixed-point + rasterizers), edit, move, map, topo, anim, file (.FAN I/O), music, menu, req, icon, chars, win, game
 * Fixed-point math: 14-bit fraction (`FIXED_POINT_SHIFT`)
 * Structs packed to original binary layout (`#pragma pack(push, 1)`)
@@ -67,19 +68,22 @@ make          # cmake build → build/bin/ecstatica
 make e2       # build + stage into data/e2 + run
 make e1       # build + stage into data/e1/W + run
 make e1-dos   # build + stage into data/e1 (bundled DOS)
+make e1-neo / make e2-neo   # run the re-release in place
 make clean    # remove build/
 ```
 
 CMake project lives in `src/CMakeLists.txt`. C99 strict, plus ObjC for the macOS platform layer.
 
-## Model, animation & scene viewer
+## Model, animation, scene & image viewer
 
 ```bash
 make e2-viewer   # browse Ecstatica 2's models
 make e1-viewer   # browse Ecstatica 1's models
 make e2-scenes   # browse Ecstatica 2's scripted scenes
 make e1-scenes   # browse Ecstatica 1's scripted scenes
-# or: ./ecstatica --viewer  /  ./ecstatica --scenes
+make e2-images   # browse Ecstatica 2's raw art, depth planes and palettes
+make e1-images   # browse Ecstatica 1's raw art
+# or: ./ecstatica --viewer  /  --scenes  /  --images
 ```
 
 Browses every model in the archives with a free or orbit camera, playing any
@@ -104,6 +108,11 @@ with — painted background, scene palette and depth mask all loaded by
 detaches into the free/orbit camera over a flat backdrop to read the staging
 the shot hides.
 
+`V` cycles models, scenes and images. The image browser (`--images` opens
+straight there) shows each background as the picture or its depth plane, the
+`GRAPHICS`/`LOWGRAPH` and title art, and the camera palettes as swatches; `P`
+switches the palette an image is shown in.
+
 ## Disassembly Requirements
 
 * **IDA Pro 9.1** — connected via `ida-mcp` MCP server for live pseudocode / xref queries
@@ -118,7 +127,7 @@ Building Open Watcom on Apple Silicon: <https://retrocoding.net/building-for-dos
 * `snake_case`
 * 4-space indent
 * No comments except non-obvious "why"
-* All structs / enums / typedefs in `types.h`
+* Shared types, pool sizes and forward typedefs in `types.h`; full struct definitions in the owning module header (`actor_s` in `game.h`, `part_s` in `display.h`, …)
 * Module names mirror original Watcom source files (`init`, `display`, `edit`, `game`, …)
 * Original Watcom symbol pattern: `module_function_name_hexaddr` (e.g. `init_init_mouse_410100`)
 
@@ -143,14 +152,28 @@ src/
   menu.c            main/pause menus, settings
   req.c             dialogs, file picker, game-over
   icon.c            resolution constants, VGA/SVGA config
-  chars.c           font glyphs
-  win.c             window/platform stubs
+  chars.c           font glyphs, accented letters built at start-up
+  win.c             window/platform glue, page flip, input mapping
+  render.c          hardware-renderer draw lists (render.h seam)
+  render_gl.c       optional OpenGL 3.3 backend (3D map)
+  prefetch.c        background reads of the views around the hero
+  raster.c          rasterizer calls replayed in bands, one per core
+  debug_overlay.c   runtime debug overlay
+  prof.c            frame-phase profiler (ECS_PROFILE)
   platform.h        platform abstraction interface
-  types.h           structs, enums, constants, forward decls
+  types.h           shared enums, constants, pool sizes, forward typedefs
+  tools/
+    viewer.c        model / animation / scene / image browser
+    pointcloud.c    views + depth → PLY point cloud
   platforms/
     macos.m         Cocoa NSView framebuffer + input + timing
     linux.c         X11/GLX, ALSA, FluidSynth music
-    windows.c       Win32
+    windows.c       Win32 (also Win9x)
+    dos.c           DOS/4GW
+    web.c, android.c, ios.m, vita.c, psp.c, openfpga.c
+    mixer.c, screen.c, touch_controls.c, threads.c   shared by web/Android/iOS
+
+platforms/          per-platform build trees (DOS, Win9x, web, Android, iOS, Vita, PSP, Pocket, Steam Deck art)
 
 decomp/
   parse.py          extract Watcom debug symbols → JSON + IDC
@@ -178,6 +201,10 @@ in the middle and the re-release's wider renders of each camera fill the sides.
 and 32:9 on desktop; the demos (`Views/Fallback`) reach 16:9, and the Vita stays
 at 16:9. Pick one in Enhanced menu → Aspect Ratio, or with
 `aspect_ratio = 21:9` (or `4:3`) in `ecstatica.cfg`.
+Voice clips show the re-release's timed captions. Enhanced menu → Captions
+picks their language apart from the voice (`subtitle_language = Deutsch` in
+`ecstatica.cfg`). In E1's 320x200 mode the sounds and speech are the original
+DOS recordings.
 
 `.FAN` archives hold game resources (actors, graphics, scripts).
 

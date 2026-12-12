@@ -65,7 +65,8 @@ deletes the game and its saves, and uninstalling the app deletes all of it.
 
 Music needs a General MIDI soundfont in `.sf2` format, such as GeneralUser
 GS. Import it with **Import .sf2 soundfont**. Without a soundfont, sound
-effects and speech still play.
+effects and speech still play. A re-release game folder
+brings its own (GeneralUser GS in `Audio/Music/Instruments`), so it needs none.
 
 ## Controls
 

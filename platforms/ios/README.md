@@ -67,7 +67,8 @@ You can put the games there in either of these ways:
 
 Saved games are written to `saved/` in each game's folder. Music needs a
 General MIDI soundfont in `.sf2` format, such as GeneralUser GS, in the
-`Ecstatica` folder. Without a soundfont, sound effects and speech still play.
+`Ecstatica` folder. Without a soundfont, sound effects and speech still play. A re-release game folder
+brings its own (GeneralUser GS in `Audio/Music/Instruments`), so it needs none.
 
 ## Controls
 

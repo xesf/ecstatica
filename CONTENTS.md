@@ -19,8 +19,9 @@
 | ellipse.c  | Ellipsoid column rendering, shade_map lighting, projection     |
 | tri.c      | Polygon rendering, quad-to-triangle splitting, texture mapping |
 | icon.c     | Resolution constants, VGA/SVGA display mode configuration      |
-| chars.c    | Font data (character set bitmap glyphs for text rendering)     |
+| chars.c    | Font glyphs; accented Latin-1/Polish letters built at start-up |
 | asm_f.c    | Fixed-point matrix/vector math, bitmap unpacking, rasterizers  |
+| raster.c   | `draw_parts` rasterizer calls replayed in bands, one per core (not in the original) |
 
 ### World
 
@@ -37,6 +38,7 @@
 |----------|---------------------------------------------------------------|
 | file.c   | .FAN archive I/O, offset-based resource loading, save/load    |
 | music.c  | MIDI-like tune playback, ambient sounds, SFX, volume control  |
+| prefetch.c | Background reads of the views around the hero (not in the original) |
 
 ### UI
 
@@ -69,6 +71,15 @@
 | platforms/dos.c            | DOS/4GW: VGA/VESA, SB16, PIT timer, keyboard ISR        |
 | platforms/openfpga.c       | openfpgaOS (Analogue Pocket / MiSTer)                   |
 | platforms/psp.c            | PlayStation Portable: sceGu, sceAudio, sceCtrl          |
+| platforms/vita.c           | PlayStation Vita: SceDisplay, SceCtrl, SceTouch, SceAudio |
+| platforms/web.c            | Emscripten: PROXY_TO_PTHREAD, WASMFS/OPFS, Web Audio    |
+| platforms/android.c        | Android: NativeActivity, ANativeWindow, AAudio          |
+| platforms/ios.m            | iOS / iPadOS: UIKit, CADisplayLink, RemoteIO            |
+| platforms/threads.c        | Win32 / POSIX threads and semaphores                    |
+| platforms/mixer.c          | Software PCM mixer + TinySoundFont music (web, Android, iOS) |
+| platforms/screen.c         | RGBA palette expand, scale modes (web, Android, iOS)    |
+| platforms/touch_controls.c | On-screen gamepad (Android, iOS)                        |
+| platforms/third_party/     | Vendored TinySoundFont (tsf.h, tml.h) and zstd decoder  |
 
 ### Debug / Utility
 
@@ -76,7 +87,9 @@
 |------------------|------------------------------------------------------------|
 | debug_overlay.c  | Runtime debug overlay (actor labels, flags, trigger zones) |
 | compat.h         | Compiler/platform compatibility macros                     |
-| tools/viewer.c   | Model/animation (`--viewer`) and scene (`--scenes`) browser |
+| tools/viewer.c   | Model/animation (`--viewer`), scene (`--scenes`) and raw image (`--images`) browser |
+| tools/pointcloud.c | Unprojects every view's depth into a PLY point cloud (`--pointcloud`) |
+| prof.c           | Frame-phase profiler, built only with `ECS_PROFILE`        |
 
 ## Other Directories
 
@@ -85,3 +98,5 @@
 | data/     | Game data files (E1, E1-DOS, E2 variants)                      |
 | decomp/   | Decompilation tooling: wdump parsing, IDA scripts, symbol maps |
 | docs/     | Research notes, format documentation, plans                    |
+| platforms/ | Non-desktop build trees: DOS, Win9x, web, Android, iOS, Vita, PSP, Pocket, Steam Deck art |
+| assets/   | Source art and script for the platforms' packaging art          |

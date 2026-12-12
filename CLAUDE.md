@@ -70,7 +70,7 @@ The engine runs on its own thread while UIKit keeps the main thread.
 
 Android and iOS compile `main.c` with `main=ecs_main`; the backend owns the
 real entry point. Web, Android and iOS share `src/platforms/mixer.c` (PCM
-voices + TinySoundFont music from a user-supplied .sf2), `screen.c` (RGBA
+voices + TinySoundFont music from a user-supplied .sf2 or the re-release's bundled one), `screen.c` (RGBA
 palette expand and scale modes), `touch_controls.c` (Android, iOS on-screen
 pad) and `threads.c`.
 
@@ -112,7 +112,7 @@ src/
   menu.c        — main/pause menus, settings
   req.c         — dialogs, file picker, game-over
   icon.c        — resolution constants, VGA/SVGA config
-  chars.c       — font bitmap glyphs
+  chars.c       — font bitmap glyphs; accented Latin-1/Polish letters built from them at start-up
   win.c         — window/platform glue, page flip, window_proc input mapping
   render.c      — backend-independent hardware-renderer draw lists (render.h seam)
   prefetch.c    — background reads of the views around the hero; not in the original
@@ -217,7 +217,10 @@ indexes), `Views/Win95|DOS|Visibility`, `Graphics/`, `Text/<language>/Titles`.
 `detect_game_version` sets `remaster_layout` and `fopen_ci` maps the original
 paths onto it (`remaster_paths` in `file.c`). Sounds load from
 `Audio/Voice|Sounds/*.wav`, tunes from `Audio/Music/Tunes/MIDI/*.mid`, E2
-palettes from `Views/ErPalLut`. Its scripts use two new tokens,
+palettes from `Views/ErPalLut`; E1's 320x200 mode prefers the DOS recordings
+(`Audio/Voice DOS`, `Audio/Sounds DOS`). Voice clips get timed captions from
+`Text/<caption language>/Subtitles/<voice language>.json` (`file_find_subtitles`,
+shown by `req.c`); Enhanced → Captions sets `subtitle_language`. The re-release's scripts use two new tokens,
 `CT_PLAY_SCENE_AFTER_VOICE` and `CT_SKIP_KEY_PRESSED`. Formats:
 `docs/formats/remaster-files.md`.
 

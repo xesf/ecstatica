@@ -1,4 +1,4 @@
-# Re-release files (`Views/ErPalLut`, `Views/Modern`, `Views/Fallback`, script tokens)
+# Re-release files (`Views/ErPalLut`, `Views/Modern`, `Views/Fallback`, subtitles, audio, script tokens)
 
 The modern re-release ships the original data in a new tree (see the Data Files
 section of `CLAUDE.md`) plus a few files of its own. All integers are
@@ -107,9 +107,28 @@ base font. Other letters fold to the nearest one, and curly quotes, dashes and
 ellipses to ASCII. A scripted caption (`CT_SUBTITLE`)
 wins: it drops the queue, and a clip that starts while one is up gets none.
 
+The file name is the voice language and the folder the text language, so any
+text language can caption any voice. The port reads
+`Text/<caption language>/Subtitles/<voice language>.json`, and falls back to
+`Text/English/Subtitles/English.json`. The caption language is the voice's
+unless Settings → Enhanced → Captions picks another (`subtitle_language` in
+`ecstatica.cfg`); the row lists every `Text/` folder that has a file for the
+current voice, minus Russian, Japanese and Chinese, which the font cannot draw.
+
 `language.json` beside the folder gives the font (`DOS`, `Western`, `CJK`),
 the subtitle scale and a line limit; `menu.json` and `control_bindings.json`
 are translated UI strings. The port reads none of the three yet.
+
+## `Audio/`
+
+`Audio/Voice/<language>/<name>.wav` and `Audio/Sounds/<name>.wav` hold speech
+and sound effects as 8- or 16-bit mono PCM, named as in the original sound
+table. A voice missing in the chosen language falls back to `English`. E1 also
+keeps the DOS recordings in `Audio/Voice DOS/<language>/` and
+`Audio/Sounds DOS/`; the port plays those in the 320x200 mode, as the original
+DOS game did. Reader: `file_load_remaster_sound()` in `src/file.c`. Tunes are
+`Audio/Music/Tunes/MIDI/*.mid`, and `Audio/Music/Instruments` holds the
+GeneralUser GS soundfont that macOS, Linux, web, Android and iOS play them with.
 
 ## Script tokens
 

@@ -16,7 +16,7 @@ systems, platform backends, bug fixes, new platforms). Both are welcome.
   (dead stubs/wrappers) and should not be re-created. Despite the name, it is
   the most detailed and current reference for human contributors too.
 * For questions or discussion before opening an issue, use the
-  [Discord](https://discord.gg/msQB6yBP9).
+  [Discord](https://discord.gg/5zRrgwYCu).
 
 ## Building
 
