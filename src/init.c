@@ -159,6 +159,10 @@ void setup(void) {
         pointcloud_main();
         return;
     }
+    if (viewer_mode == VIEWER_VISCHECK) {
+        vischeck_main();
+        return;
+    }
     if (viewer_mode) {
         viewer_main();
         return;

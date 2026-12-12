@@ -32,10 +32,12 @@
 #include "init.h"
 #include "map.h"
 #include "topo.h"
+#include "win.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /* One occupied voxel: `best` is the sample with the smallest footprint (the
  * nearest, most head-on view); all samples feed a footprint-weighted mean. */
@@ -631,3 +633,155 @@ void pointcloud_main(void) {
     free(s_slots);
     quit("");
 }
+
+/* ── --vischeck ─────────────────────────────────────────────── */
+
+/* Compares compute_visibility_map with the shipped VISIB files over every
+ * camera that has one, for each setting given in the environment:
+ *   ECSTATICA_VIS_SLACKS   comma list of depth slacks (default 512)
+ *   ECSTATICA_VIS_SAMPLES  comma list of samples per edge (default 4)
+ *   ECSTATICA_VIS_LIFTS    comma list of heights tested above the top (default 1024)
+ * Run from a folder whose VISIB the game can open. */
+
+static int parse_list(const char *name, const char *dflt, int *out, int max) {
+    const char *v = getenv(name);
+    if (!v || !*v) v = dflt;
+    int n = 0;
+    while (*v && n < max) {
+        out[n++] = atoi(v);
+        while (*v && *v != ',') v++;
+        if (*v == ',') v++;
+    }
+    return n;
+}
+
+static bool vis_file_exists(int cam) {
+    char path[32];
+    snprintf(path, sizeof(path), "VISIB/%04d.VIS", cam);
+    FILE *f = fopen_ci(path, "rb");
+    if (!f) return false;
+    fclose(f);
+    return true;
+}
+
+/* Where the cell centre of each missed element lands on screen. */
+static void vis_dump_misses(const uint8_t *truth) {
+    for (int row = 0; row < 128; row++)
+        for (int col = 0; col < 128; col++) {
+            uint16_t idx = new_map[row][col];
+            if (idx == 0xFFFF) continue;
+            for (;;) {
+                if ((int)idx >= top_of_map_elements) break;
+                map_area_element_t *e = &map_elements[idx];
+                bool got = (e->code_index_p1 & 0x4000) != 0;
+                if (!(truth[idx] & 2) && (truth[idx] & 1) != got) {
+                    vector_t w, v;
+                    w.X = (int16_t)(((col - 64) << 9) + 256);
+                    w.Z = (int16_t)(((row - 64) << 9) + 256);
+                    w.Y = (int16_t)((128 - e->def_height) << height_shift);
+                    view_transform(&v, &w);
+                    fprintf(stderr, "  %s col %3d row %3d h %3d bc %2d -> screen %5d %5d z %5d\n",
+                            (truth[idx] & 1) ? "MISS " : "EXTRA", col, row, e->def_height,
+                            e->block_config, screen_centre_x + (v.X >> 4),
+                            screen_centre_y + (v.Y >> 4), v.Z);
+                }
+                if (e->code_index_p1 & 0x8000) break;
+                idx++;
+            }
+        }
+}
+
+void vischeck_main(void) {
+    int slacks[16], samples[16], lifts[16];
+    int ns = parse_list("ECSTATICA_VIS_SLACKS", "512", slacks, 16);
+    int nn = parse_list("ECSTATICA_VIS_SAMPLES", "4", samples, 16);
+    int nl = parse_list("ECSTATICA_VIS_LIFTS", "1024", lifts, 16);
+    int combos = ns * nn * nl;
+    long *tp = calloc((size_t)combos, sizeof(long));
+    long *fp = calloc((size_t)combos, sizeof(long));
+    long *fn = calloc((size_t)combos, sizeof(long));
+    long *ms = calloc((size_t)combos, sizeof(long));
+    uint8_t *truth = malloc(60000);
+    if (!tp || !fp || !fn || !truth) quit("vischeck: out of memory");
+    bool verbose = env_int("ECSTATICA_VIS_VERBOSE", 0) != 0;
+
+    fprintf(stderr, "vischeck: %d cameras, %dx%d, %d elements\n", num_cameras,
+            screen_width, screen_height, (int)top_of_map_elements);
+    int views = 0;
+    for (int cam = 1; cam < num_cameras && cam < 1200; cam++) {
+        if (!camera[cam].zoom_factor || !view_exists(cam) || !vis_file_exists(cam)) continue;
+        selected_camera = (int16_t)cam;
+        switch_camera(&camera[cam]);
+        if (load_raw()) continue;
+        views++;
+        /* Shows the view being checked and keeps the window answering; Esc
+         * stops the run. */
+        clip_blit(3, 0, 0, 0, 0, 0, screen_width, screen_height, 0xC0);
+        clip_blit(3, 0, 0, 1, 0, 0, screen_width, screen_height, 0xC0);
+        set_palette(view_cmap);
+        flip_win95();
+        window_proc();
+        if (key_esc_was_pressed) break;
+        int top = (int)top_of_map_elements;
+        for (int i = 0; i < top; i++)
+            truth[i] = (map_elements[i].code_index_p1 & 0x4000) != 0;
+        /* Elements whose offset from the camera overflows 16 bits: the shipped
+         * maps caught them through wrap-around, no player sees them. */
+        for (int row = 0; row < 128; row++)
+            for (int col = 0; col < 128; col++) {
+                uint16_t idx = new_map[row][col];
+                if (idx == 0xFFFF) continue;
+                int32_t dx = ((col - 64) << 9) + 256 - view_pos.X;
+                int32_t dz = ((row - 64) << 9) + 256 - view_pos.Z;
+                bool wraps = dx < -32768 || dx > 32767 || dz < -32768 || dz > 32767;
+                for (;;) {
+                    if ((int)idx >= top) break;
+                    if (wraps) truth[idx] |= 2;
+                    if (map_elements[idx].code_index_p1 & 0x8000) break;
+                    idx++;
+                }
+            }
+
+        int c = 0;
+        for (int a = 0; a < ns; a++)
+            for (int b = 0; b < nn; b++)
+                for (int l = 0; l < nl; l++, c++) {
+                    vis_depth_slack = slacks[a];
+                    vis_samples = samples[b];
+                    vis_lift = lifts[l];
+                    for (int i = 0; i < top; i++) map_elements[i].code_index_p1 &= 0xBFFF;
+                    clock_t t0 = clock();
+                    compute_visibility_map();
+                    ms[c] += (long)((clock() - t0) * 1000 / CLOCKS_PER_SEC);
+                    long ctp = 0, cfp = 0, cfn = 0;
+                    for (int i = 0; i < top; i++) {
+                        if (truth[i] & 2) continue;
+                        bool got = (map_elements[i].code_index_p1 & 0x4000) != 0;
+                        if (got && truth[i]) ctp++;
+                        else if (got) cfp++;
+                        else if (truth[i]) cfn++;
+                    }
+                    tp[c] += ctp; fp[c] += cfp; fn[c] += cfn;
+                    if (verbose && c == 0)
+                        fprintf(stderr, "cam %4d: match %ld extra %ld missing %ld\n",
+                                cam, ctp, cfp, cfn);
+                    if (verbose && c == 0 && cam == env_int("ECSTATICA_VIS_CAM", -1))
+                        vis_dump_misses(truth);
+                }
+    }
+
+    fprintf(stderr, "vischeck: %d views\n  slack samples lift   match   extra missing  recall precision  ms/view\n", views);
+    int c = 0;
+    for (int a = 0; a < ns; a++)
+        for (int b = 0; b < nn; b++)
+            for (int l = 0; l < nl; l++, c++) {
+                double rec = tp[c] + fn[c] ? 100.0 * tp[c] / (tp[c] + fn[c]) : 0;
+                double pre = tp[c] + fp[c] ? 100.0 * tp[c] / (tp[c] + fp[c]) : 0;
+                fprintf(stderr, "  %5d %7d %4d %7ld %7ld %7ld  %5.1f%%  %5.1f%%  %6.1f\n", slacks[a],
+                        samples[b], lifts[l], tp[c], fp[c], fn[c], rec, pre,
+                        views ? (double)ms[c] / views : 0.0);
+            }
+    free(tp); free(fp); free(fn); free(ms); free(truth);
+    quit("");
+}
+

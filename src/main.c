@@ -179,6 +179,8 @@ int main(int argc, char *argv[]) {
             viewer_mode = VIEWER_POINTCLOUD;
         else if (strcmp(argv[i], "--images") == 0)
             viewer_mode = VIEWER_IMAGES;
+        else if (strcmp(argv[i], "--vischeck") == 0)
+            viewer_mode = VIEWER_VISCHECK;
     }
     signal(SIGSEGV, crash_handler);
     /* SIGBUS is POSIX; neither Win32 nor DOS defines it. */

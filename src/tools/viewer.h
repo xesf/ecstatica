@@ -9,6 +9,7 @@ enum {
     VIEWER_SCENES = 2,   /* --scenes */
     VIEWER_POINTCLOUD = 3, /* --pointcloud, batch export (tools/pointcloud.c) */
     VIEWER_IMAGES = 4,   /* --images */
+    VIEWER_VISCHECK = 5, /* --vischeck, computed vs shipped visibility (tools/pointcloud.c) */
 };
 
 /* Set by main() from the command line. setup() branches on it once the
