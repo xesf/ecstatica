@@ -64,6 +64,8 @@ void widen_background(const char *img, const int16_t *mask);
 char *load_raw_graphic(const char *source, int *size_x, int *size_y);
 void load_palette(const char *filename);
 void load_visibility_map(void);
+void compute_visibility_map(void);
+extern int vis_depth_slack, vis_samples, vis_lift;
 void swap_xy(int32_t *a, int32_t *b);
 int16_t find_def_height(vector_t *pos);
 

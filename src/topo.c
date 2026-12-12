@@ -882,6 +882,100 @@ void load_palette(const char *filename) {
     }
 }
 
+/* Fitted with --vischeck against the 238 maps the Win95 release ships: on the
+ * cells a player can see, 90% of their elements at 90% precision. */
+int vis_depth_slack = 512;
+int vis_samples = 4;
+int vis_lift = 1024;
+
+/* Whether cell-local (x, z), 0..511, lies in the element's footprint; the
+ * same split as find_map_element_vis. */
+static int in_footprint(int block_config, int x, int z) {
+    int nx = x - 256, nz = z - 256;
+    switch (block_config) {
+    case 1: return 1;
+    case 2: return nx >= nz;
+    case 3: return nx <= -nz;
+    case 4: return nx > -nz;
+    case 5: return nx < nz;
+    default: break;
+    }
+    if (block_config < 6) return 0;
+    if (nx <= 0) return (block_config & (nz <= 0 ? 2 : 8)) != 0;
+    return (block_config & (nz <= 0 ? 1 : 4)) != 0;
+}
+
+/* A world point not hidden by the view's depth plane. The engine's 16-bit
+ * transform, wrap-around included, as the shipped maps were made with. */
+static int point_seen(int32_t wx, int32_t wy, int32_t wz) {
+    vector_t w, v;
+    w.X = (int16_t)wx;
+    w.Y = (int16_t)wy;
+    w.Z = (int16_t)wz;
+    view_transform(&v, &w);
+    if (!v.Z) return 0;
+    int px = screen_centre_x + (v.X >> 4);
+    int py = screen_centre_y + (v.Y >> 4);
+    if (px < 0 || px >= screen_width || py < 0 || py >= screen_height) return 0;
+    int depth = mask_map[2][(size_t)py * hires_width + px];
+    return depth >= 0x7FFF || v.Z <= depth + vis_depth_slack;
+}
+
+/* Whether anything within an element's reach of this centre (half the cell
+ * diagonal plus the lift) can land on the screen; one projection instead of
+ * every sample for the elements nowhere near it. */
+static int may_reach_screen(int32_t wx, int32_t wy, int32_t wz) {
+    vector_t w, v;
+    w.X = (int16_t)wx;
+    w.Y = (int16_t)wy;
+    w.Z = (int16_t)wz;
+    view_transform(&v, &w);
+    int32_t reach = 384 + vis_lift / 2;
+    if (!v.Z || v.Z <= reach + 128) return 1;
+    int64_t sx = (int64_t)zoom_factor * screen_width * 1600;
+    int64_t sy = (int64_t)zoom_factor * screen_height * 7 * 320;
+    int32_t r = (int32_t)((sx > sy ? sx : sy) * 2 * reach / (320 * 1600) / 16384 / v.Z) + 2;
+    int px = screen_centre_x + (v.X >> 4);
+    int py = screen_centre_y + (v.Y >> 4);
+    return px >= -r && px < screen_width + r && py >= -r && py < screen_height + r;
+}
+
+/* The DOS release ships no VISIB files: its engine worked visibility out
+ * when a view loaded. Marks the elements whose top shows in this view. */
+void compute_visibility_map(void) {
+    int n = vis_samples < 1 ? 1 : vis_samples;
+    for (int row = 0; row < 128; row++) {
+        for (int col = 0; col < 128; col++) {
+            uint16_t idx = new_map[row][col];
+            if (idx == 0xFFFF) continue;
+            int32_t cx = (int32_t)(col - 64) << 9, cz = (int32_t)(row - 64) << 9;
+            for (;;) {
+                if ((int)idx >= top_of_map_elements) break;
+                map_area_element_t *e = &map_elements[idx];
+                int32_t y = (128 - (int32_t)e->def_height) << height_shift;
+                int seen = 0, inside = !may_reach_screen(cx + 256, y - vis_lift / 2, cz + 256);
+                for (int pass = 0; pass < 2 && !seen && !inside; pass++) {
+                    /* No sample in the footprint: test the whole cell. */
+                    for (int j = 0; j < n && !seen; j++) {
+                        int lz = (2 * j + 1) * 256 / n;
+                        for (int i = 0; i < n && !seen; i++) {
+                            int lx = (2 * i + 1) * 256 / n;
+                            if (pass == 0 && !in_footprint(e->block_config, lx, lz)) continue;
+                            inside = 1;
+                            /* The floor, and up to an actor's height above it. */
+                            for (int k = 0; k <= 2 && !seen; k++)
+                                seen = point_seen(cx + lx, y - vis_lift * k / 2, cz + lz);
+                        }
+                    }
+                }
+                if (seen) e->code_index_p1 |= 0x4000;
+                if (e->code_index_p1 & 0x8000) break;
+                idx++;
+            }
+        }
+    }
+}
+
 /* topo_load_visibility_map  E1: 0x440674 | E2: 0x44AFFC */
 void load_visibility_map(void) {
     map_area_element_t *work_map_elem;
@@ -909,7 +1003,10 @@ void load_visibility_map(void) {
         char vis_path[64];
         snprintf(vis_path, sizeof(vis_path), "VISIB/%04d.VIS", selected_camera);
         vis_fp = fopen_ci(vis_path, "rb");
-        if (!vis_fp) return;
+        if (!vis_fp) {
+            compute_visibility_map();
+            return;
+        }
 
         char signature[4];
         if (fread(signature, 1, 4, vis_fp) != 4 || strncmp(signature, "VisM", 4)) {
