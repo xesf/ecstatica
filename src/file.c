@@ -3757,10 +3757,15 @@ void read_sounds(FILE *f) {
         int16_t use_flag   = getwLoHi(f) | 1;
         int16_t rate       = getwLoHi(f);
         int32_t raw_size   = getlLoHi(f);
-        int16_t volume     = getwLoHi(f);
+        /* The 1994 DOS release's version 24 records have no volume word; its
+         * version 27 ones do. */
+        int16_t volume     = file_version > 24 ? getwLoHi(f) : 100;
         if (volume <= 0) volume = 100;
 
         int32_t pcm_length = raw_size - 32;
+        /* A loose sound file names its sound in its own table, as index 0. */
+        if (name_index >= 0 && name_index < SOUND_TAB_SIZE)
+            name_index = new_sound_name[name_index];
 
         if (name_index >= 0 && name_index < SOUND_TAB_SIZE && !sound_tab[name_index]) {
             sound_t *sound = (sound_t *)calloc(1, sizeof(sound_t));
