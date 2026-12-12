@@ -1357,9 +1357,10 @@ void merge_a_file_no_message(const char *filename, int quiet) {
 /* file_merge_a_file  E1: 0x43AF80 | E2: 0x4452DC */
 void merge_a_file(const char *filename, int quiet) {
     /* The original printed this for its development per-file loads, which
-     * shipped games never did. The re-release loads everything that way, and
-     * the text was left on screen after almost every load. */
-    if (!remaster_layout)
+     * shipped games never did. The re-release and the 1994 DOS release load
+     * everything that way, and the text was left on screen after almost every
+     * load. */
+    if (load_by_offset && !remaster_layout)
         beep_message("Loading...");
     merge_a_file_no_message(filename, quiet);
 }
